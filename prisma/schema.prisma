@@ -1,0 +1,368 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  MANAGER
+  STAFF
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum CustomFieldType {
+  TEXT
+  NUMBER
+  DATE
+  DROPDOWN
+  MULTI_SELECT
+  CHECKBOX
+  CURRENCY
+  URL
+}
+
+enum EntityType {
+  CUSTOMER
+  COMPANY
+  OPPORTUNITY
+}
+
+model Business {
+  id           String   @id @default(cuid())
+  name         String
+  logoUrl      String?
+  email        String?
+  phone        String?
+  address      String?
+  currency     String   @default("USD")
+  timezone     String   @default("UTC")
+  dateFormat   String   @default("MMM d, yyyy")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  users                  User[]
+  customers              Customer[]
+  companies              Company[]
+  tags                   Tag[]
+  customerStatuses       CustomerStatus[]
+  interactionTypes       InteractionType[]
+  interactions           Interaction[]
+  pipelineStages         PipelineStage[]
+  opportunities          Opportunity[]
+  tasks                  Task[]
+  customFieldDefinitions CustomFieldDefinition[]
+  customFieldValues      CustomFieldValue[]
+
+  @@map("businesses")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  businessId   String
+  email        String
+  passwordHash String
+  name         String
+  role         Role     @default(STAFF)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  business              Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  interactions          Interaction[] @relation("InteractionCreatedBy")
+  assignedTasks         Task[]        @relation("TaskAssignee")
+  assignedOpportunities Opportunity[] @relation("OpportunityAssignee")
+
+  @@unique([businessId, email])
+  @@index([businessId])
+  @@map("users")
+}
+
+model CustomerStatus {
+  id         String   @id @default(cuid())
+  businessId String
+  name       String
+  color      String   @default("#64748b")
+  order      Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  business  Business   @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customers Customer[]
+
+  @@unique([businessId, name])
+  @@index([businessId])
+  @@map("customer_statuses")
+}
+
+model Company {
+  id         String   @id @default(cuid())
+  businessId String
+  name       String
+  industry   String?
+  website    String?
+  phone      String?
+  email      String?
+  address    String?
+  notes      String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  business      Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customers     Customer[]
+  interactions  Interaction[]
+  opportunities Opportunity[]
+  tasks         Task[]
+  tags          CompanyTag[]
+
+  @@index([businessId])
+  @@index([businessId, name])
+  @@map("companies")
+}
+
+model Customer {
+  id                String    @id @default(cuid())
+  businessId        String
+  fullName          String
+  email             String?
+  phone             String?
+  jobTitle          String?
+  source            String?
+  notes             String?
+  companyId         String?
+  statusId          String?
+  lastInteractionAt DateTime?
+  nextFollowUpAt    DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  business      Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  company       Company?         @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  status        CustomerStatus?  @relation(fields: [statusId], references: [id], onDelete: SetNull)
+  interactions  Interaction[]
+  opportunities Opportunity[]
+  tasks         Task[]
+  tags          CustomerTag[]
+
+  @@index([businessId])
+  @@index([businessId, statusId])
+  @@index([businessId, fullName])
+  @@index([companyId])
+  @@map("customers")
+}
+
+model Tag {
+  id         String   @id @default(cuid())
+  businessId String
+  name       String
+  color      String   @default("#0d9488")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  business  Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customers CustomerTag[]
+  companies CompanyTag[]
+
+  @@unique([businessId, name])
+  @@index([businessId])
+  @@map("tags")
+}
+
+model CustomerTag {
+  customerId String
+  tagId      String
+  createdAt  DateTime @default(now())
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  tag      Tag      @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([customerId, tagId])
+  @@index([tagId])
+  @@map("customer_tags")
+}
+
+model CompanyTag {
+  companyId String
+  tagId     String
+  createdAt DateTime @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  tag     Tag     @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([companyId, tagId])
+  @@index([tagId])
+  @@map("company_tags")
+}
+
+model InteractionType {
+  id         String   @id @default(cuid())
+  businessId String
+  name       String
+  icon       String?
+  color      String   @default("#64748b")
+  order      Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  business     Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  interactions Interaction[]
+
+  @@unique([businessId, name])
+  @@index([businessId])
+  @@map("interaction_types")
+}
+
+model Interaction {
+  id            String   @id @default(cuid())
+  businessId    String
+  customerId    String
+  companyId     String?
+  typeId        String
+  title         String
+  description   String?
+  outcome       String?
+  attachmentUrl String?
+  occurredAt    DateTime @default(now())
+  createdById   String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  business  Business        @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer  Customer        @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  company   Company?        @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  type      InteractionType @relation(fields: [typeId], references: [id], onDelete: Restrict)
+  createdBy User            @relation("InteractionCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([businessId])
+  @@index([customerId, occurredAt])
+  @@index([businessId, occurredAt])
+  @@map("interactions")
+}
+
+model PipelineStage {
+  id         String   @id @default(cuid())
+  businessId String
+  name       String
+  order      Int      @default(0)
+  isWon      Boolean  @default(false)
+  isLost     Boolean  @default(false)
+  color      String   @default("#64748b")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  business      Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  opportunities Opportunity[]
+
+  @@unique([businessId, name])
+  @@index([businessId, order])
+  @@map("pipeline_stages")
+}
+
+model Opportunity {
+  id              String    @id @default(cuid())
+  businessId      String
+  title           String
+  value           Decimal?  @db.Decimal(14, 2)
+  currency        String?
+  expectedCloseAt DateTime?
+  stageId         String
+  customerId      String?
+  companyId       String?
+  assignedToId    String?
+  notes           String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  business   Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  stage      PipelineStage @relation(fields: [stageId], references: [id], onDelete: Restrict)
+  customer   Customer?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  company    Company?      @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  assignedTo User?         @relation("OpportunityAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  tasks      Task[]
+
+  @@index([businessId])
+  @@index([businessId, stageId])
+  @@index([customerId])
+  @@map("opportunities")
+}
+
+model Task {
+  id            String       @id @default(cuid())
+  businessId    String
+  title         String
+  description   String?
+  dueAt         DateTime?
+  priority      TaskPriority @default(MEDIUM)
+  status        TaskStatus   @default(TODO)
+  assignedToId  String?
+  customerId    String?
+  companyId     String?
+  opportunityId String?
+  completedAt   DateTime?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  business    Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  assignedTo  User?        @relation("TaskAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  customer    Customer?    @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  company     Company?     @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  opportunity Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+
+  @@index([businessId])
+  @@index([businessId, dueAt])
+  @@index([businessId, status])
+  @@index([assignedToId])
+  @@map("tasks")
+}
+
+model CustomFieldDefinition {
+  id         String          @id @default(cuid())
+  businessId String
+  entityType EntityType
+  key        String
+  label      String
+  fieldType  CustomFieldType
+  options    Json?
+  required   Boolean         @default(false)
+  order      Int             @default(0)
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+
+  business Business           @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  values   CustomFieldValue[]
+
+  @@unique([businessId, entityType, key])
+  @@index([businessId, entityType])
+  @@map("custom_field_definitions")
+}
+
+model CustomFieldValue {
+  id           String   @id @default(cuid())
+  businessId   String
+  definitionId String
+  entityId     String
+  value        Json
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  business   Business              @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  definition CustomFieldDefinition @relation(fields: [definitionId], references: [id], onDelete: Cascade)
+
+  @@unique([definitionId, entityId])
+  @@index([businessId, entityId])
+  @@map("custom_field_values")
+}
